@@ -147,3 +147,36 @@ func TestSessionEndCancelsPending(t *testing.T) {
 		t.Fatalf("ended session: decision %q, err %v, state %s", decision, err, s.Snapshot().State)
 	}
 }
+
+func TestSessionProgressCancelsPending(t *testing.T) {
+	for _, tt := range []struct {
+		name, agent, reqEvent, nextEvent string
+		wantState                        Status
+	}{
+		{"copilot terminal approved", "copilot", "permissionRequest", "postToolUse", Working},
+		{"codex terminal approved", "codex", "PermissionRequest", "PostToolUse", Working},
+		{"copilot turn stopped", "copilot", "permissionRequest", "agentStop", Done},
+		{"codex turn stopped", "codex", "PermissionRequest", "Stop", Done},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewStore(time.Second, 25*time.Millisecond)
+			id, err := s.Apply(HookEvent{Agent: tt.agent, Event: tt.reqEvent, SessionID: "s1", Tool: "bash", Summary: "echo hi"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Snapshot().State != NeedsApproval {
+				t.Fatalf("expected needs-approval, got %s", s.Snapshot().State)
+			}
+			if _, err := s.Apply(HookEvent{Agent: tt.agent, Event: tt.nextEvent, SessionID: "s1", Tool: "bash"}); err != nil {
+				t.Fatal(err)
+			}
+			decision, waitErr := s.Wait(context.Background(), id)
+			if !errors.Is(waitErr, ErrExpired) || decision != "expired" {
+				t.Fatalf("expected expired pending request, got %q, %v", decision, waitErr)
+			}
+			if got := s.Snapshot().State; got != tt.wantState {
+				t.Fatalf("badge state = %s; want %s", got, tt.wantState)
+			}
+		})
+	}
+}

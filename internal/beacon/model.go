@@ -85,6 +85,7 @@ type request struct {
 	timer    *time.Timer
 	finished time.Time
 	waiters  int
+	postSeen bool
 }
 
 var (
@@ -231,7 +232,11 @@ func (s *Store) Apply(e HookEvent) (string, error) {
 	case "sessionStart", "SessionStart":
 		sess.started = now
 		sess.state = Working
+	case "userPromptSubmitted", "UserPromptSubmit":
+		s.cancelSessionPendingLocked(e.Agent, e.SessionID, now)
+		sess.state = Working
 	case "agentStop", "Stop":
+		s.cancelSessionPendingLocked(e.Agent, e.SessionID, now)
 		if sess.state == Failed {
 			state = Failed
 		} else {
@@ -239,18 +244,22 @@ func (s *Store) Apply(e HookEvent) (string, error) {
 			sess.state = Idle
 		}
 	case "sessionEnd", "SessionEnd":
-		for _, id := range append([]string(nil), s.queue...) {
-			p := s.requests[id]
-			if p.snapshot.Agent == e.Agent && p.snapshot.SessionID == e.SessionID {
-				_ = s.finishLocked(id, "expired", now)
-			}
-		}
+		s.cancelSessionPendingLocked(e.Agent, e.SessionID, now)
 		state = Done
 		if sess.state == Failed {
 			state = Failed
 		}
 		delete(s.sessions, key)
+	case "postToolUse", "PostToolUse":
+		s.cancelPendingOnToolDoneLocked(e.Agent, e.SessionID, e.Tool, now)
+		if e.Failed {
+			sess.state = Failed
+			state = Failed
+		} else {
+			sess.state = Working
+		}
 	case "postToolUseFailure", "errorOccurred":
+		s.cancelPendingOnToolDoneLocked(e.Agent, e.SessionID, e.Tool, now)
 		sess.state = Failed
 		state = Failed
 	default:
@@ -319,6 +328,69 @@ func (s *Store) finishLocked(id, decision string, now time.Time) error {
 	close(p.done)
 	s.pruneResultsLocked(now)
 	return nil
+}
+
+func (s *Store) cancelPendingLocked(id string, now time.Time) {
+	p := s.requests[id]
+	if p == nil || p.decision != "" {
+		return
+	}
+	p.decision, p.finished = "expired", now
+	if p.timer != nil {
+		p.timer.Stop()
+	}
+	for i, queued := range s.queue {
+		if queued == id {
+			s.queue = append(s.queue[:i], s.queue[i+1:]...)
+			break
+		}
+	}
+	p.snapshot.State = Expired
+	p.snapshot.UpdatedAt = now
+	close(p.done)
+	s.pruneResultsLocked(now)
+}
+
+func (s *Store) cancelSessionPendingLocked(agent, sessionID string, now time.Time) {
+	for _, id := range append([]string(nil), s.queue...) {
+		p := s.requests[id]
+		if p != nil && p.snapshot.Agent == agent && p.snapshot.SessionID == sessionID {
+			s.cancelPendingLocked(id, now)
+		}
+	}
+}
+
+func (s *Store) cancelPendingOnToolDoneLocked(agent, sessionID, tool string, now time.Time) {
+	// If a badge-approved request for this session has not yet been matched to a
+	// tool completion event, consume that match instead of cancelling a sibling
+	// concurrent approval.
+	var matched *request
+	for _, p := range s.requests {
+		if p.decision != "allow" || p.postSeen || p.snapshot.Agent != agent || p.snapshot.SessionID != sessionID {
+			continue
+		}
+		if tool != "" && p.snapshot.Tool != "" && p.snapshot.Tool != tool {
+			continue
+		}
+		if matched == nil || p.finished.Before(matched.finished) {
+			matched = p
+		}
+	}
+	if matched != nil {
+		matched.postSeen = true
+		return
+	}
+	for _, id := range append([]string(nil), s.queue...) {
+		p := s.requests[id]
+		if p == nil || p.snapshot.Agent != agent || p.snapshot.SessionID != sessionID {
+			continue
+		}
+		if tool != "" && p.snapshot.Tool != "" && p.snapshot.Tool != tool {
+			continue
+		}
+		s.cancelPendingLocked(id, now)
+		return
+	}
 }
 
 func (s *Store) expire(id string) {

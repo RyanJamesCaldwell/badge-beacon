@@ -306,3 +306,72 @@ func TestConcurrentIdenticalCodexRequestsRequireSeparateDecisions(t *testing.T) 
 		t.Fatal("second request did not complete")
 	}
 }
+
+func TestTerminalProgressAndSessionEndUnblockPendingHook(t *testing.T) {
+	cases := []struct {
+		name, agent, reqEvent, reqInput, followEvent, followInput string
+		wantState                                                 beacon.Status
+	}{
+		{
+			"copilot terminal approves first", "copilot",
+			"permissionRequest", `{"sessionId":"s-term","toolName":"bash","toolArgs":"{\"command\":\"echo hi\"}"}`,
+			"postToolUse", `{"sessionId":"s-term","toolName":"bash"}`,
+			beacon.Working,
+		},
+		{
+			"codex terminal approves first", "codex",
+			"PermissionRequest", `{"session_id":"s-term","tool_name":"Bash","tool_input":{"command":"echo hi"}}`,
+			"PostToolUse", `{"session_id":"s-term","tool_name":"Bash"}`,
+			beacon.Working,
+		},
+		{
+			"copilot session ends while pending", "copilot",
+			"permissionRequest", `{"sessionId":"s-end","toolName":"bash"}`,
+			"sessionEnd", `{"sessionId":"s-end"}`,
+			beacon.Done,
+		},
+		{
+			"codex session ends while pending", "codex",
+			"PermissionRequest", `{"session_id":"s-end","tool_name":"Bash"}`,
+			"SessionEnd", `{"session_id":"s-end"}`,
+			beacon.Done,
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			store := beacon.NewStore(5*time.Second, 0)
+			server := httptest.NewServer((&beacon.Server{Store: store}).Handler())
+			defer server.Close()
+			reportHookBadge(t, server.URL)
+			t.Setenv("BEACON_URL", server.URL)
+			t.Setenv("BEACON_WAIT_SECONDS", "5")
+			var output bytes.Buffer
+			done := make(chan error, 1)
+			go func() { done <- hook([]string{tt.agent, tt.reqEvent}, strings.NewReader(tt.reqInput), &output) }()
+
+			deadline := time.Now().Add(time.Second)
+			for store.Snapshot().State != beacon.NeedsApproval && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if store.Snapshot().State != beacon.NeedsApproval {
+				t.Fatal("hook did not enter needs-approval")
+			}
+
+			var followOut bytes.Buffer
+			if err := hook([]string{tt.agent, tt.followEvent}, strings.NewReader(tt.followInput), &followOut); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-done:
+				if err != nil || output.String() != "{}\n" {
+					t.Fatalf("pending hook did not pass through cleanly: %q %v", output.String(), err)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("pending hook stayed blocked after session moved on")
+			}
+			if got := store.Snapshot().State; got != tt.wantState {
+				t.Fatalf("badge state = %s; want %s", got, tt.wantState)
+			}
+		})
+	}
+}
