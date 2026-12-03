@@ -38,7 +38,7 @@ networks, use USB and run `scripts/setup --usb-only` instead.
    Use UP/DOWN to select the waiting session, then **B to open** its request.
    Press **A to allow**; the file should contain `beacon-ok`. Repeat with a new
    filename and press **C to deny**; that file should not be created. Respond
-   within 60 seconds (or set `BEACON_WAIT_SECONDS` up to 275; otherwise the CLI
+   within 270 seconds (or set `BEACON_WAIT_SECONDS` up to 275; otherwise the CLI
    falls back to its normal terminal prompt).
 
 This is a prerelease. Check [verification status](STATUS.md) for hardware limits.

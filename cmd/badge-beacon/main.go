@@ -146,7 +146,7 @@ func sendHook(agent string, approval bool, e beacon.HookEvent, output io.Writer)
 		base = install.URL()
 	}
 	base = strings.TrimRight(base, "/")
-	seconds := 60
+	seconds := 270
 	if approval {
 		if value := os.Getenv("BEACON_WAIT_SECONDS"); value != "" {
 			n, err := strconv.Atoi(value)
