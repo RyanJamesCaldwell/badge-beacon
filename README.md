@@ -1,6 +1,6 @@
 # Badge Beacon
 
-Show Copilot CLI and Codex CLI agent state on the GitHub Universe 2026 RP2350 badge, and approve (**A**) or deny (**C**) tool requests from the badge or your terminal.
+Show Copilot CLI and Codex CLI agent state on the GitHub Universe 2025 RP2350 badge, and approve (**A**) or deny (**C**) tool requests from the badge or your terminal.
 
 ![Badge Beacon demo](recordings/demo.gif)
 
@@ -16,7 +16,7 @@ flowchart LR
 
 ## Hardware
 
-- **GitHub Universe 2026 "Badger" badge** (RP2350, MicroPython) running the stock Universe firmware and flash layout
+- **GitHub Universe 2025 "Badger" badge** (RP2350, MicroPython) running the stock Universe firmware and flash layout
 - **USB-C data cable** for initial setup, firmware updates, or USB-only mode
 - **2.4 GHz Wi-Fi network** shared with your Mac (optional; USB serial works without Wi-Fi)
 

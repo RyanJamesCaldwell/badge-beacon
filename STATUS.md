@@ -1,6 +1,6 @@
 # Verification status
 
-Badge Beacon is a prerelease for macOS and the GitHub Universe 2026 RP2350
+Badge Beacon is a prerelease for macOS and the GitHub Universe 2025 RP2350
 badge's known firmware and flash layout. The exercised CLI versions are Codex
 0.172.0 and Copilot 1.0.117. Other firmware and CLI versions are unsupported
 until checked.
