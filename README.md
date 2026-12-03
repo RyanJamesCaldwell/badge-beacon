@@ -2,7 +2,6 @@
 
 Show Copilot CLI and Codex CLI agent state on the GitHub Universe 2026 RP2350 badge, and approve (**A**) or deny (**C**) tool requests from the badge or your terminal.
 
-<!-- Demo GIF placeholder: drop your recorded GIF here before publishing -->
 ![Badge Beacon demo](recordings/demo.gif)
 
 The Mac runs a small background bridge (`badge-beacon`). The badge connects over
