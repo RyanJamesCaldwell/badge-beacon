@@ -1,0 +1,39 @@
+# Full badge filesystem backup. Includes secrets.py — never commit.
+badge-backup/
+# Local secrets / env
+secrets.py
+.env
+.env.*
+# Build and OS junk
+/bin/
+/dist/
+/build/
+*.exe
+.DS_Store
+__pycache__/
+*.pyc
+# Harmless output written by the recorded local demo.
+/scratch-demo/.*-demo-result
+# Local backups and capture/debug output can contain machine paths or secrets.
+*.bak
+*.bak-*
+*.orig
+*~
+*.dump
+*.raw
+*.log
+/recordings/*-verification-*.json
+/recordings/*-local-*
+/recordings/*.mov
+/recordings/*.mp4
+/recordings/*-20*.cast
+/recordings/*-events-20*.jsonl
+
+# Historical device artwork and recordings stay local, outside public source.
+/screenshots/*.png
+/recordings/*.cast
+/recordings/*events*.jsonl
+
+# Local pairing files from unpublished development builds.
+.*-token
+.*-token.*

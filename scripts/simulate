@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Create a synthetic badge request and wait for a physical decision; run no tool."""
+import datetime
+import json
+import os
+import urllib.request
+import uuid
+
+BASE = os.environ.get("BEACON_URL", "http://127.0.0.1:8787").rstrip("/")
+SESSION = "simulation-" + uuid.uuid4().hex[:12]
+
+
+def request(path, data=None, timeout=3):
+    body = None if data is None else json.dumps(data).encode()
+    headers = {} if body is None else {"Content-Type": "application/json"}
+    with urllib.request.urlopen(urllib.request.Request(BASE + path, body, headers), timeout=timeout) as response:
+        return json.load(response)
+
+
+def hook(event, **fields):
+    return request("/hook", {"agent": "copilot", "event": event,
+                             "session_id": SESSION, "project": "beacon-simulation",
+                             "mode": "interactive", **fields})
+
+
+badge = request("/health")["badge"]
+seen = datetime.datetime.fromisoformat(badge["seen_at"].replace("Z", "+00:00"))
+if (datetime.datetime.now(datetime.timezone.utc) - seen).total_seconds() > 8:
+    raise SystemExit("No recent badge report; open agent beacon and run badge-beacon doctor.")
+hook("sessionStart")
+try:
+    approval = hook("permissionRequest", tool="simulation", summary="Badge button test; no CLI tool will run")["id"]
+    print("Synthetic request only. No command will run.", flush=True)
+    print("Select beacon-simulation with UP/DOWN, press B, then A to allow or C to deny.", flush=True)
+    decision = request("/wait-decision?id=" + approval, timeout=275)["decision"]
+    if decision not in ("allow", "deny"):
+        raise RuntimeError("request expired; no physical decision confirmed")
+    print("Physical badge decision received:", decision, "via", request("/health")["badge"].get("transport"), flush=True)
+    hook("agentStop")
+finally:
+    try:
+        hook("sessionEnd")
+    except Exception:
+        pass

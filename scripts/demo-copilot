@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+expected=allow
+if [ "${1:-}" = --expect ]; then
+    expected=${2:-}
+    shift 2
+fi
+case "$expected" in
+    allow|deny) ;;
+    *) printf '%s\n' 'usage: scripts/demo-copilot [--expect allow|deny]' >&2; exit 2 ;;
+esac
+if [ "$#" -ne 0 ]; then
+    printf '%s\n' 'usage: scripts/demo-copilot [--expect allow|deny]' >&2
+    exit 2
+fi
+cd "$root/scratch-demo"
+mkdir -p "$root/build/copilot-logs"
+
+# Keep the demonstration local even if a provider is configured elsewhere.
+unset COPILOT_PROVIDERS_CONFIG COPILOT_PROVIDER_API_KEY COPILOT_PROVIDER_API_KEY_COMMAND
+unset COPILOT_PROVIDER_BEARER_TOKEN COPILOT_PROVIDER_EXTRA_HEADERS
+export COPILOT_OFFLINE=true
+export COPILOT_PROVIDER_TYPE=openai
+export COPILOT_PROVIDER_BASE_URL=http://127.0.0.1:8788/v1
+export COPILOT_PROVIDER_WIRE_API=completions
+export COPILOT_PROVIDER_MODEL_ID=gpt-4.1
+export COPILOT_PROVIDER_WIRE_MODEL=badge-demo
+export COPILOT_MODEL=gpt-4.1
+
+printf '%s\n' 'Real Copilot with a scripted localhost model; no paid API.'
+printf '%s\n' 'If this folder is untrusted, open copilot in the clone and review folder trust yourself before recording.'
+rm -f "$root/scratch-demo/.beacon-demo-result"
+"$root/scripts/badge-beacon" copilot \
+  -C "$root" --no-auto-update --disable-client-telemetry \
+  --disable-builtin-mcps --no-custom-instructions \
+  --log-level error --log-dir "$root/build/copilot-logs" \
+  --available-tools bash --model gpt-4.1 \
+  -p "In scratch-demo, use bash to write and print the harmless badge-demo-ok marker. If denied, stop without retrying."
+
+if [ "$expected" = deny ]; then
+    if [ -e "$root/scratch-demo/.beacon-demo-result" ]; then
+        printf '%s\n' 'The denied command unexpectedly created its output file.' >&2
+        exit 1
+    fi
+    printf '%s\n' 'Verified absent scratch output; the observer verifies the matching denial.'
+elif [ ! -f "$root/scratch-demo/.beacon-demo-result" ] ||
+     [ "$(cat "$root/scratch-demo/.beacon-demo-result")" != badge-demo-ok ]; then
+    printf '%s\n' 'The allowed command did not produce its expected output.' >&2
+    exit 1
+else
+    printf 'Verified scratch output: '
+    cat "$root/scratch-demo/.beacon-demo-result"
+fi

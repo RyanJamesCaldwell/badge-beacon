@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+: "${BADGE_PORT:?Set BADGE_PORT to the badge serial port listed by mpremote devs}"
+PORT=$BADGE_PORT
+STATE=${1:-}
+case "$STATE" in
+    approvals|sessions|expired|idle|idle-usb|searching|finding-mac|no-link|setup-needed|working|needs-approval|approved|denied|done|failed) ;;
+    *) printf '%s\n' 'usage: scripts/capture approvals|sessions|expired|idle|idle-usb|searching|finding-mac|no-link|setup-needed|working|needs-approval|approved|denied|done|failed' >&2; exit 2 ;;
+esac
+if [ ! -x "$ROOT/bin/frame2png" ]; then
+    printf '%s\n' 'Build the converter first: go build -o bin/frame2png ./cmd/frame2png' >&2
+    exit 1
+fi
+mkdir -p "$ROOT/build" "$ROOT/screenshots"
+RAW="$ROOT/build/$STATE.rgba"
+trap 'rm -f "$RAW"' EXIT
+mpremote connect "$PORT" \
+    exec "import sys; sys.path.insert(0, '/system/apps/beacon'); import capture; capture.capture('$STATE')" \
+    fs cp :/state/beacon-frame.rgba "$RAW" + \
+    fs rm :/state/beacon-frame.rgba
+"$ROOT/bin/frame2png" "$RAW" "$ROOT/screenshots/$STATE.png"
+printf 'saved %s\n' "$ROOT/screenshots/$STATE.png"

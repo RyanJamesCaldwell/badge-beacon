@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+: "${BADGE_PORT:?Set BADGE_PORT to the badge serial port listed by mpremote devs}"
+PORT=$BADGE_PORT
+mpremote connect "$PORT" exec --no-follow 'import sys
+sys.path.insert(0, "/system/apps")
+import beacon
+from badgeware import run
+try:
+    beacon.init()
+    run(beacon.update)
+finally:
+    beacon.on_exit()'
+printf '%s\n' 'Started agent beacon on the badge.'

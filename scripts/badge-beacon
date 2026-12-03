@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+    copilot|codex)
+        CLI=$1
+        shift
+        exec "$CLI" "$@"
+        ;;
+esac
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+BIN="$ROOT/bin/badge-beacon"
+if [ ! -x "$BIN" ]; then
+    printf '%s\n' 'Build first: go build -o bin/badge-beacon ./cmd/badge-beacon' >&2
+    exit 1
+fi
+exec "$BIN" "$@"

@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Observe this demo's exact native session. Only the badge sends decisions."""
+import argparse
+import json
+import os
+from pathlib import Path
+import time
+import urllib.parse
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = os.environ.get("BEACON_URL", "http://127.0.0.1:8787").rstrip("/")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("agent", nargs="?", choices=("copilot", "codex"), default="copilot")
+parser.add_argument("--expect", choices=("allow", "deny"), default="allow")
+parser.add_argument("--log", type=Path)
+options = parser.parse_args()
+BINDING = os.environ.get("BEACON_DEMO_SESSION_FILE")
+if not BINDING:
+    raise SystemExit("Run scripts/record-demo; its native SessionStart hook binds this observer to the launched session.")
+LOG = options.log or ROOT / "recordings" / (options.agent + "-events-" + str(time.time_ns()) + ".jsonl")
+MARKER = ROOT / "scratch-demo" / ".beacon-demo-result"
+
+
+def request(path):
+    with urllib.request.urlopen(BASE + path, timeout=3) as response:
+        return json.load(response)
+
+
+def pending_request(key):
+    for page in range(64):
+        state = request("/state?view=approvals&page=" + str(page))
+        catalog = state.get("catalog", {})
+        for row in catalog.get("sessions", []):
+            if row.get("key") == key and row.get("pending", 0):
+                return row.get("request_id")
+        if page + 1 >= catalog.get("pages", 1):
+            break
+    return None
+
+
+LOG.parent.mkdir(parents=True, exist_ok=True)
+deadline = time.monotonic() + 150
+session = None
+pending_id = None
+approved = False
+last = None
+with LOG.open("w", encoding="utf-8") as log:
+    while time.monotonic() < deadline:
+        if session is None:
+            try:
+                session = json.loads(Path(BINDING).read_text())
+            except (OSError, ValueError):
+                time.sleep(0.1)
+                continue
+            if session.get("agent") != options.agent or not session.get("key"):
+                raise RuntimeError("demo session binding does not match the launched CLI")
+        if pending_id is None:
+            pending_id = pending_request(session["key"])
+            if not pending_id:
+                time.sleep(0.1)
+                continue
+            print("demo: UP/DOWN selects the demo session; B opens it; A allows and C denies", flush=True)
+        state = request("/state?request_id=" + urllib.parse.quote(pending_id, safe=""))
+        if state.get("state") == "expired" and state.get("request_id") == pending_id:
+            raise RuntimeError("demo request expired; check the CLI")
+        if state.get("session_id") != session.get("session_id") or state.get("request_id") != pending_id:
+            raise RuntimeError("demo request no longer belongs to the launched session")
+        badge = request("/health")["badge"]
+        observed = (state.get("state"), badge.get("state"), badge.get("request_id"))
+        if observed != last:
+            event = {"time": time.time(), "daemon": observed[0], "badge": observed[1], "request_id": pending_id}
+            log.write(json.dumps(event) + "\n")
+            log.flush()
+            print("demo:", event, flush=True)
+            last = observed
+        if state.get("state") == "approved":
+            approved = True
+        elif state.get("state") == "denied":
+            if options.expect != "deny":
+                raise RuntimeError("expected allow, but the demo request was denied")
+            if MARKER.exists():
+                raise RuntimeError("denied demo unexpectedly created its output file")
+            print("demo: matching badge denial received; command output is absent", flush=True)
+            break
+        # Lists correctly report idle after a decision. The actual native CLI
+        # wrapper verifies this marker and its exit code; badge 'done' is not required.
+        if approved and options.expect == "deny":
+            raise RuntimeError("expected deny, but the demo request was allowed")
+        if approved and MARKER.exists() and MARKER.read_text().strip() == "badge-demo-ok":
+            print("demo: badge approval received and native CLI output verified", flush=True)
+            break
+        time.sleep(0.1)
+    else:
+        raise TimeoutError("demo did not complete; check native hook trust and the badge connection")

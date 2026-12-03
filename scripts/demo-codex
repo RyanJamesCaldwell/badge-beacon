@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Run interactive Codex with a local model and explicit user trust."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+root = Path(__file__).resolve().parent.parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--expect", choices=("allow", "deny"), default="allow")
+options = parser.parse_args()
+result = root / "scratch-demo" / ".beacon-demo-result"
+result.unlink(missing_ok=True)
+
+env = dict(os.environ)
+env.pop("CODEX_API_KEY", None)
+env.pop("OPENAI_API_KEY", None)
+args = [
+    str(root / "scripts" / "badge-beacon"), "codex",
+    "--no-daemon", "--no-alt-screen",
+    "-a", "on-request", "-s", "workspace-write", "-C", str(root),
+    "-m", "gpt-5.3-codex",
+    "-c", 'model_provider="badge_demo"',
+    "-c", 'model_providers.badge_demo={name="Badge Demo",base_url="http://127.0.0.1:8788/v1",wire_api="responses",requires_openai_auth=false}',
+    "In scratch-demo, use a shell to write and print the harmless badge-demo-ok marker. If denied, stop without retrying.",
+]
+print("Real interactive Codex with a scripted localhost model; no paid API.", flush=True)
+print("Review folder trust yourself if prompted. Type /exit after the model reports the result.", flush=True)
+subprocess.run(args, cwd=root, env=env, check=True)
+
+if options.expect == "allow":
+    if not result.exists() or result.read_text().strip() != "badge-demo-ok":
+        raise SystemExit("The allowed command did not produce its expected output.")
+    print("Verified scratch output: badge-demo-ok")
+else:
+    if result.exists():
+        raise SystemExit("The denied command unexpectedly created its output file.")
+    print("Verified absent scratch output; the observer verifies the matching denial.")

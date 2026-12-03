@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT"
+mkdir -p build/go-cache build/tmp build/go
+export GOCACHE=${GOCACHE:-"$ROOT/build/go-cache"}
+export GOTMPDIR=${GOTMPDIR:-"$ROOT/build/tmp"}
+export GOPATH=${GOPATH:-"$ROOT/build/go"}
+export GOPROXY=off GOTELEMETRY=off
+go build -o bin/badge-beacon ./cmd/badge-beacon
+exec bin/badge-beacon setup "$@"
