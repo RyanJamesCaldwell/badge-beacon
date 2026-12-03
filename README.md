@@ -1,16 +1,25 @@
 # Badge Beacon
 
-Agent status and badge-button approvals for Copilot CLI and Codex CLI on the
-GitHub Universe 2026 RP2350 badge. **A allows; C denies.**
+Show Copilot CLI and Codex CLI agent state on the GitHub Universe 2026 RP2350 badge, and approve (**A**) or deny (**C**) tool requests from the badge or your terminal.
 
-The Mac runs a small bridge in the background. The badge connects over Wi-Fi,
-with USB serial as a fallback. Setup manages the bridge and hooks for you.
+<!-- Demo GIF placeholder: drop your recorded GIF here before publishing -->
+![Badge Beacon demo](recordings/demo.gif)
+
+The Mac runs a small background bridge (`badge-beacon`). The badge connects over
+Wi-Fi, with USB serial as a fallback. Setup manages the bridge and global hooks
+for both CLIs.
 
 ```mermaid
 flowchart LR
     CLI[Copilot / Codex] <-->|Hooks| Mac[Badge Beacon on your Mac]
     Mac <-->|Wi-Fi or USB| Badge[Badge: A allows / C denies]
 ```
+
+## Hardware
+
+- **GitHub Universe 2026 "Badger" badge** (RP2350, MicroPython) running the stock Universe firmware and flash layout
+- **USB-C data cable** for initial setup, firmware updates, or USB-only mode
+- **2.4 GHz Wi-Fi network** shared with your Mac (optional; USB serial works without Wi-Fi)
 
 ## Install
 
@@ -135,22 +144,50 @@ For USB-only use, run `scripts/setup --usb-only`. The service then listens only
 on loopback, and the badge skips Wi-Fi setup. Connect USB when using the badge.
 Use `scripts/setup --usb-only=false` to restore Wi-Fi pairing.
 
-## Test approvals
+## How approvals work (badge or terminal)
 
 Follow the [short test guide](QUICKSTART.md). Copilot uses its native
 `permissionRequest` hook for Beacon decisions; `preToolUse` only reports status.
 This Copilot hook runs before native policy, including for read-only calls.
 Known unattended sessions pass through without an extra badge prompt.
-Codex's `PermissionRequest` hook handles
-operations that Codex would otherwise ask you to approve; it does not add an
-approval prompt to every tool call. The hook timeout is 300 seconds; respond
-on the badge within 270 seconds.
+Codex's `PermissionRequest` hook handles operations that Codex would otherwise
+ask you to approve; it does not add an approval prompt to every tool call.
 
-An offline badge does not add an approval wait. If its heartbeat disappears
-during a request, Beacon stops waiting and returns control to the CLI. Bridge
-errors, invalid responses, and expired requests also use native CLI handling;
-they do not count as a badge allow or deny. Normal connection failures stay
-quiet. Set `BEACON_DEBUG=1` when diagnosing hooks to print sanitized reason codes.
+Neither Copilot CLI nor Codex CLI displays its native terminal approval prompt
+while a `permissionRequest` / `PermissionRequest` hook is still running. To keep
+the terminal always reachable without locking you out:
+
+- **Badge connected:** The hook sends the request to the badge and waits up to
+  **20 seconds** by default (override with `BEACON_WAIT_SECONDS`, up to 275;
+  `scripts/record-demo` uses 270s so the badge stays on `APPROVE?` while you
+  film). Press **A** to allow or **C** to deny on the badge.
+- **No badge response / terminal fallback:** When the wait expires (or if the
+  badge is offline or loses its heartbeat), the hook cancels the pending request
+  and returns `{}` so the CLI immediately shows its normal terminal prompt.
+- **Session moves on:** If the tool finishes, fails, the turn stops, or the
+  session ends while a request is pending, the daemon cancels the pending
+  approval immediately and the badge leaves `APPROVE?`.
+
+Bridge errors, invalid responses, and expired requests also fall back to native
+CLI handling; they never turn into a synthetic allow or deny. Normal connection
+failures stay quiet. Set `BEACON_DEBUG=1` when diagnosing hooks to print
+sanitized reason codes.
+
+## Troubleshooting
+
+- **Badge shows offline:** Open **agent beacon** on the badge, verify USB or the
+  shared 2.4 GHz Wi-Fi network, and run `badge-beacon doctor`. If your Mac's LAN
+  IP changed and mDNS is unavailable, connect USB and run `badge-beacon update`
+  (or `scripts/setup --host LAN_IP`).
+- **`NO_AP_FOUND` on Wi-Fi:** Check the SSID, 2.4 GHz band, and password in the
+  badge's disk-root `secrets.py`. On an iPhone hotspot, enable **Maximize
+  Compatibility**.
+- **Hook exit code 127:** Confirm `~/.local/bin` is on `PATH` and start a fresh
+  CLI session after running `scripts/setup`.
+- **Codex ignores hooks:** Start a new `codex` session, run `/hooks`, and trust
+  the Badge Beacon commands once.
+- **Need USB-only mode:** Run `scripts/setup --usb-only` (loopback-only daemon,
+  no Wi-Fi required). Run `scripts/setup --usb-only=false` to re-enable Wi-Fi.
 
 The current firmware still needs physical verification of native allow/deny,
 Wi-Fi reconnection, USB fallback, and menu restoration. Approval flashes the rear
