@@ -18,6 +18,7 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("agent", nargs="?", choices=("copilot", "codex"), default="copilot")
 parser.add_argument("--expect", choices=("allow", "deny"), default="allow")
+parser.add_argument("--manual", action="store_true", help="wait for a physical badge button press (default)")
 options = parser.parse_args()
 agent = options.agent
 
@@ -37,7 +38,7 @@ provider = subprocess.Popen(
 watcher = None
 (root / "build").mkdir(exist_ok=True)
 demo_dir = Path(tempfile.mkdtemp(prefix="demo-run-", dir=root / "build"))
-env = dict(os.environ, BEACON_WAIT_SECONDS="120", BEACON_DEMO_SESSION_FILE=str(demo_dir / "session.json"))
+env = dict(os.environ, BEACON_WAIT_SECONDS="270", BEACON_DEMO_SESSION_FILE=str(demo_dir / "session.json"))
 try:
     ready, _, _ = select.select([provider.stdout], [], [], 5)
     line = provider.stdout.readline() if ready else ""
