@@ -158,7 +158,7 @@ while a `permissionRequest` / `PermissionRequest` hook is still running. To keep
 the terminal always reachable without locking you out:
 
 - **Badge connected:** The hook sends the request to the badge and waits up to
-  **20 seconds** by default (override with `BEACON_WAIT_SECONDS`, up to 275;
+  **60 seconds** by default (override with `BEACON_WAIT_SECONDS`, up to 275;
   `scripts/record-demo` uses 270s so the badge stays on `APPROVE?` while you
   film). Press **A** to allow or **C** to deny on the badge.
 - **No badge response / terminal fallback:** When the wait expires (or if the

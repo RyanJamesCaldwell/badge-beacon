@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const hookPresenceMaxAge = 8 * time.Second
+const hookPresenceMaxAge = 20 * time.Second
 
 func hookHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
